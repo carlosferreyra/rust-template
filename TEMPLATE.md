@@ -10,9 +10,10 @@ cargo generate --git https://github.com/carlosferreyra/rust-template --allow-com
 ```
 
 The initial project contains one dependency-free primary crate and private
-`tools/xtask` automation. CI, release automation, contribution guides, agent
-instructions, extra crates, and a CLI are opt-in. The generated `README.md`
-teaches the ownership and extraction rules for product crates.
+`tools/xtask` automation, plus `AGENTS.md` with guidance for using `cargo xtask`.
+CI, release automation, contribution guides, Claude instructions, extra crates,
+and a CLI are opt-in. The generated `README.md` teaches the ownership and
+extraction rules for product crates.
 
 Each generation updates stable Rust, resolves the current stable crates.io
 releases of `cargo_metadata`, `clap`, and `toml_edit`, and fetches the latest
@@ -33,13 +34,13 @@ the generated `rust-version` records the stable compiler used during generation.
 ## Grow the workspace
 
 ```sh
-cargo xtask scaffold crate workspace
-cargo xtask scaffold crate resolver --private
-cargo xtask scaffold cli --entrypoint companion
-cargo xtask scaffold ci
-cargo xtask scaffold ci --preset full
-cargo xtask scaffold docs
-cargo xtask scaffold agents --claude
+cargo xtask add workspace
+cargo xtask add resolver --private
+cargo xtask init cli --entrypoint companion
+cargo xtask init ci
+cargo xtask init ci --preset full
+cargo xtask init docs
+cargo xtask init agents --claude
 ```
 
 Scaffolds plan all changes before writing, preserve user-owned files, support
@@ -70,15 +71,15 @@ tools instead of installing software implicitly.
 
 ```sh
 cargo xtask doctor
-cargo xtask tools sync test
-cargo xtask tools sync coverage
-cargo xtask tools sync ci
-cargo xtask tools sync release
+cargo xtask tools test
+cargo xtask tools coverage
+cargo xtask tools ci
+cargo xtask tools release
 ```
 
 Each sync updates Rust's `stable` toolchain, including Clippy and rustfmt, and
 installs the latest stable releases of the selected tools under `.xtask/tools`.
-Use `cargo xtask tools sync all` to update every group. Tool binaries are not
+Use `cargo xtask tools all` to update every group. Tool binaries are not
 installed into the user's global Cargo environment; the stable Rust toolchain
 is shared through Rustup. `--locked` uses each selected release's dependency
 lockfile without pinning the tool itself. Existing working local or global
@@ -91,7 +92,7 @@ such as `actions/checkout@v{{checkout_version}}`. The hook resolves those into
 release tags, which later CI scaffolds use. Generated YAML preserves GitHub's
 own `${{ ... }}` expressions. CI installs tools without version pins, using the
 install action's bundled tool manifests; those can trail upstream releases.
-`tools sync` uses Cargo directly to resolve current releases. CI installs the
+`tools` uses Cargo directly to resolve current releases. CI installs the
 toolchain from `rust-toolchain.toml`; coverage sync adds `llvm-tools-preview`.
 
 The template repository's own CI must run before placeholder substitution. Its
@@ -109,7 +110,7 @@ current.
 ## Release
 
 ```sh
-cargo xtask tools sync release
+cargo xtask tools release
 cargo xtask release init
 cargo xtask release plan
 cargo xtask release prepare
@@ -126,3 +127,21 @@ prepare` delegates to `cargo-release` with `--no-publish`; an explicit
 
 Generated projects are snapshots and do not update automatically when this
 template changes.
+
+## Test examples
+
+Every library starts with three intentionally failing examples: an inline unit
+test, a public API integration test in `tests/integration.rs`, and a documentation
+test in the crate docs. Replace each `TEST_OBLIGATION` line with meaningful domain
+assertions; the surrounding code demonstrates the relevant API and test scope.
+Binary-only crates get unit and end-to-end integration examples in `tests/e2e.rs`;
+Cargo does not run documentation tests for binary-only targets. CLI scaffolding
+adds all three library examples plus an end-to-end test in the executable's package.
+
+Run `cargo test --no-fail-fast` to see every outstanding example. Plain `cargo test`
+discovers all workspace crates but may stop after the first failing test target.
+`cargo xtask test`, `build`, and `ci` also fail until the obligations are completed.
+
+Use `cargo xtask add <name>` for crates, `cargo xtask init` for optional capabilities,
+and `cargo xtask tools [group]` to sync tools. The previous `scaffold` and
+`tools sync` commands remain accepted as hidden compatibility forms.

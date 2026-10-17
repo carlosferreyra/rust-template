@@ -20,7 +20,6 @@ ignore = [
     ".editorconfig",
     ".github",
     ".prettierignore",
-    "AGENTS.md",
     "CLAUDE.md",
     "clippy.toml",
     "crates/README.md",

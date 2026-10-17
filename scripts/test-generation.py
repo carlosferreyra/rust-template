@@ -92,6 +92,8 @@ else:
             registry = tomllib.loads((project / "tools/xtask/assets/tooling.toml").read_text())
             assert all(reference.endswith("@v" + version) for reference in registry["actions"].values())
             assert (project / "Cargo.lock").is_file()
+            assert (project / "AGENTS.md").read_text() == (ROOT / "AGENTS.md").read_text()
+            assert (project / "tools/xtask/assets/scaffold/AGENTS.md").read_text() == (ROOT / "AGENTS.md").read_text()
             assert not (project / "hooks/dependency-resolver").exists()
             assert not (project / "hooks/action-response").exists()
             assert not (project / ".generation-target").exists()
