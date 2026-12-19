@@ -199,6 +199,23 @@ for file in AGENTS.md CLAUDE.md; do
   assert_preserves_customization "$file" scaffold agents --claude
 done
 assert_preserves_customization release.toml release init
+cp crates/template-fixture/Cargo.toml "$destination/manifest-before.toml"
+perl -pi -e 's/"xtask", "release", "changelog"/"xtask", "custom-changelog"/' crates/template-fixture/Cargo.toml
+cp crates/template-fixture/Cargo.toml "$destination/customized"
+grep -Fq custom-changelog "$destination/customized"
+if cargo xtask release init; then
+  echo "customized release hook unexpectedly accepted for replacement" >&2
+  exit 1
+fi
+cmp crates/template-fixture/Cargo.toml "$destination/customized"
+mv "$destination/manifest-before.toml" crates/template-fixture/Cargo.toml
+
+# CRLF checkouts of untouched files and bundled assets are not customizations.
+perl -pi -e 's/\n/\r\n/' CLAUDE.md tools/xtask/assets/scaffold/ci/dependabot.yml
+cargo xtask scaffold agents --claude
+cargo xtask scaffold ci --preset full
+cargo xtask scaffold ci --preset full
+perl -pi -e 's/\r\n/\n/' tools/xtask/assets/scaffold/ci/dependabot.yml
 cp crates/README.md "$destination/index-before.md"
 cargo xtask scaffold crate indexed
 cargo xtask scaffold docs

@@ -41,7 +41,7 @@ impl<'a> Plan<'a> {
         }
         if absolute.is_file() {
             let existing = read(&absolute)?;
-            if existing != content {
+            if normalized(&existing) != normalized(&content) {
                 return Err(format!(
                     "{} already exists and is not the generated scaffold",
                     path.display()
@@ -59,7 +59,8 @@ impl<'a> Plan<'a> {
         marker: &str,
     ) -> Result {
         let path = path.into();
-        let content = content.into();
+        // Bundled assets can also have CRLF endings, so hash one canonical form.
+        let content = normalized(&content.into());
         let absolute = self.workspace.path(&path);
         if absolute.is_file() {
             let existing = read(&absolute)?;
