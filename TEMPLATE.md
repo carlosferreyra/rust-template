@@ -47,6 +47,11 @@ Scaffolds plan all changes before writing, preserve user-owned files, support
 semantic ownership noun; they are never pre-generated as a mandatory layer
 stack.
 
+Generated files that can be refreshed end with an `xtask-checksum` line. Rerunning
+a scaffold updates such a file only while it is unmodified; a customized file, or
+one generated before checksums were recorded, stops the command before any writes.
+To take a newer version, move the file aside, rerun, and reapply your changes.
+
 ## Develop
 
 ```sh

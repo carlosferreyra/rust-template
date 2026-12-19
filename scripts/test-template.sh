@@ -175,6 +175,39 @@ cargo xtask scaffold agents --claude
 test -f AGENTS.md
 test -f CLAUDE.md
 
+# Reruns update untouched generated files but never overwrite customized ones.
+assert_preserves_customization() {
+  local file=$1
+  shift
+  cp "$file" "$destination/generated"
+  printf '# Project customization\n' >> "$file"
+  cp "$file" "$destination/customized"
+  if cargo xtask "$@"; then
+    echo "customized $file unexpectedly accepted for replacement" >&2
+    exit 1
+  fi
+  cmp "$file" "$destination/customized"
+  mv "$destination/generated" "$file"
+}
+for file in .github/workflows/ci.yml .github/workflows/audit.yml .github/dependabot.yml deny.toml typos.toml; do
+  assert_preserves_customization "$file" scaffold ci --preset full
+done
+for file in CONTRIBUTING.md crates/README.md; do
+  assert_preserves_customization "$file" scaffold docs
+done
+for file in AGENTS.md CLAUDE.md; do
+  assert_preserves_customization "$file" scaffold agents --claude
+done
+assert_preserves_customization release.toml release init
+cp crates/README.md "$destination/index-before.md"
+cargo xtask scaffold crate indexed
+cargo xtask scaffold docs
+grep -Fq 'template-fixture-indexed' crates/README.md
+if cmp -s crates/README.md "$destination/index-before.md"; then
+  echo "untouched crate index was not updated" >&2
+  exit 1
+fi
+
 # Dry runs report changes without writing them.
 cargo xtask scaffold crate dry-run-only --dry-run
 test ! -e crates/template-fixture-dry-run-only

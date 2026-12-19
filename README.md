@@ -99,6 +99,6 @@ working local or global tools remain usable between syncs; other commands do
 not install or upgrade tools implicitly. Sync requires network access and may
 change tool behavior as new releases become available.
 
-Scaffolds are explicit, idempotent, and refuse to overwrite unmarked
-user-owned files. Generated projects are snapshots: template updates are not
+Scaffolds are explicit, idempotent, and refuse to overwrite files
+you own or have customized. Generated projects are snapshots: template updates are not
 applied automatically.
