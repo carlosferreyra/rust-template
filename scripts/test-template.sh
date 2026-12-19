@@ -203,15 +203,21 @@ cp crates/template-fixture/Cargo.toml "$destination/manifest-before.toml"
 perl -pi -e 's/"xtask", "release", "changelog"/"xtask", "custom-changelog"/' crates/template-fixture/Cargo.toml
 cp crates/template-fixture/Cargo.toml "$destination/customized"
 grep -Fq custom-changelog "$destination/customized"
-if cargo xtask release init; then
+if cargo xtask release init 2> "$destination/hook-error"; then
   echo "customized release hook unexpectedly accepted for replacement" >&2
   exit 1
 fi
+grep -Fq 'has a customized pre-release-hook' "$destination/hook-error"
 cmp crates/template-fixture/Cargo.toml "$destination/customized"
+# Comments and formatting inside an equivalent hook are kept too.
+perl -pe 's/\["cargo", "xtask", "release"/[\n  # Project note\n  "cargo", "xtask", "release"/' "$destination/manifest-before.toml" > crates/template-fixture/Cargo.toml
+grep -Fq '# Project note' crates/template-fixture/Cargo.toml
+cargo xtask release init
+grep -Fq '# Project note' crates/template-fixture/Cargo.toml
 mv "$destination/manifest-before.toml" crates/template-fixture/Cargo.toml
 
 # CRLF checkouts of untouched files and bundled assets are not customizations.
-perl -pi -e 's/\n/\r\n/' CLAUDE.md tools/xtask/assets/scaffold/ci/dependabot.yml
+perl -pi -e 's/\r?\n/\r\n/' CLAUDE.md tools/xtask/assets/scaffold/ci/dependabot.yml
 cargo xtask scaffold agents --claude
 cargo xtask scaffold ci --preset full
 cargo xtask scaffold ci --preset full

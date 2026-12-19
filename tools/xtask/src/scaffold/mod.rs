@@ -44,7 +44,9 @@ pub(crate) fn release_files(workspace: &Workspace) -> Result {
         hook.push(argument);
     }
     let existing = &mut primary_manifest["package"]["metadata"]["release"]["pre-release-hook"];
-    if !existing.is_none() {
+    if existing.is_none() {
+        *existing = value(hook);
+    } else {
         let arguments = |array: &Array| {
             array
                 .iter()
@@ -58,7 +60,6 @@ pub(crate) fn release_files(workspace: &Workspace) -> Result {
             ));
         }
     }
-    *existing = value(hook);
     plan.replace(primary_manifest_path, primary_manifest.to_string());
     plan.managed(
         "release.toml",
