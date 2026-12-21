@@ -70,7 +70,7 @@ pub(crate) fn add_agents(workspace: &Workspace, claude: bool, dry_run: bool) -> 
         GENERATED,
     )?;
     if claude {
-        plan.managed("CLAUDE.md", "@AGENTS.md\n", "@AGENTS.md")?;
+        plan.create("CLAUDE.md", "@AGENTS.md\n")?;
     }
     plan.apply(dry_run)
 }

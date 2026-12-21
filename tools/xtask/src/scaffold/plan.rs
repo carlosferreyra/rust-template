@@ -41,7 +41,7 @@ impl<'a> Plan<'a> {
         }
         if absolute.is_file() {
             let existing = read(&absolute)?;
-            if existing != content {
+            if normalized(&existing) != normalized(&content) {
                 return Err(format!(
                     "{} already exists and is not the generated scaffold",
                     path.display()
@@ -59,15 +59,28 @@ impl<'a> Plan<'a> {
         marker: &str,
     ) -> Result {
         let path = path.into();
-        if self.workspace.path(&path).is_file()
-            && !read(&self.workspace.path(&path))?.starts_with(marker)
-        {
-            return Err(format!(
-                "{} exists without the generated marker; refusing to overwrite it",
-                path.display()
-            ));
+        // Bundled assets can also have CRLF endings, so hash one canonical form.
+        let content = normalized(&content.into());
+        let absolute = self.workspace.path(&path);
+        if absolute.is_file() {
+            let existing = read(&absolute)?;
+            if !existing.starts_with(marker) {
+                return Err(format!(
+                    "{} exists without the generated marker; refusing to overwrite it",
+                    path.display()
+                ));
+            }
+            // Files from before checksums are adopted only when nothing would be lost.
+            if !is_unmodified(&existing) && normalized(&existing) != content {
+                return Err(format!(
+                    "{} was customized, or generated before checksums were recorded; \
+                     refusing to overwrite it. To update it, move it aside, rerun this \
+                     command, then reapply your changes",
+                    path.display()
+                ));
+            }
         }
-        self.push(path, content.into());
+        self.push(path, with_checksum(&content));
         Ok(())
     }
 
@@ -138,5 +151,73 @@ impl<'a> Plan<'a> {
                 .map_err(|error| format!("failed to write {}: {error}", path.display()))?;
         }
         Ok(())
+    }
+}
+
+const CHECKSUM: &str = "xtask-checksum: ";
+
+/// Appends a checksum so later runs can tell generated text from customized text.
+fn with_checksum(content: &str) -> String {
+    let sum = checksum(content);
+    if content.starts_with("<!--") {
+        format!("{content}\n<!-- {CHECKSUM}{sum} -->\n")
+    } else {
+        format!("{content}# {CHECKSUM}{sum}\n")
+    }
+}
+
+fn is_unmodified(existing: &str) -> bool {
+    let existing = normalized(existing);
+    existing
+        .rfind(CHECKSUM)
+        .and_then(|index| existing[..index].rfind('\n'))
+        .is_some_and(|end| {
+            let content = &existing[..=end];
+            // Markdown separates the checksum from the content with a blank line.
+            let content = if content.starts_with("<!--") {
+                content.strip_suffix('\n').unwrap_or(content)
+            } else {
+                content
+            };
+            with_checksum(content) == existing
+        })
+}
+
+/// Git may check generated files out with CRLF line endings.
+fn normalized(text: &str) -> String {
+    text.replace("\r\n", "\n")
+}
+
+/// FNV-1a detects edits without a dependency and stays stable across Rust releases.
+fn checksum(content: &str) -> u64 {
+    content.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_untouched_generated_text_is_unmodified() {
+        for content in ["# generated\nkey = 1\n", "<!-- generated -->\n\n# Title\n"] {
+            let generated = with_checksum(content);
+            assert!(is_unmodified(&generated));
+            assert!(is_unmodified(&generated.replace('\n', "\r\n")));
+            assert!(!is_unmodified(content));
+            assert!(!is_unmodified(&format!("{generated}appended\n")));
+            assert!(!is_unmodified(&generated.replacen(
+                "generated",
+                "edited",
+                1
+            )));
+        }
+    }
+
+    #[test]
+    fn checksum_is_stable() {
+        // Published FNV-1a 64-bit test vector.
+        assert_eq!(checksum("foobar"), 0x8594_4171_f739_67e8);
     }
 }

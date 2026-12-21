@@ -175,6 +175,62 @@ cargo xtask scaffold agents --claude
 test -f AGENTS.md
 test -f CLAUDE.md
 
+# Reruns update untouched generated files but never overwrite customized ones.
+assert_preserves_customization() {
+  local file=$1
+  shift
+  cp "$file" "$destination/generated"
+  printf '# Project customization\n' >> "$file"
+  cp "$file" "$destination/customized"
+  if cargo xtask "$@"; then
+    echo "customized $file unexpectedly accepted for replacement" >&2
+    exit 1
+  fi
+  cmp "$file" "$destination/customized"
+  mv "$destination/generated" "$file"
+}
+for file in .github/workflows/ci.yml .github/workflows/audit.yml .github/dependabot.yml deny.toml typos.toml; do
+  assert_preserves_customization "$file" scaffold ci --preset full
+done
+for file in CONTRIBUTING.md crates/README.md; do
+  assert_preserves_customization "$file" scaffold docs
+done
+for file in AGENTS.md CLAUDE.md; do
+  assert_preserves_customization "$file" scaffold agents --claude
+done
+assert_preserves_customization release.toml release init
+cp crates/template-fixture/Cargo.toml "$destination/manifest-before.toml"
+perl -pi -e 's/"xtask", "release", "changelog"/"xtask", "custom-changelog"/' crates/template-fixture/Cargo.toml
+cp crates/template-fixture/Cargo.toml "$destination/customized"
+grep -Fq custom-changelog "$destination/customized"
+if cargo xtask release init 2> "$destination/hook-error"; then
+  echo "customized release hook unexpectedly accepted for replacement" >&2
+  exit 1
+fi
+grep -Fq 'has a customized pre-release-hook' "$destination/hook-error"
+cmp crates/template-fixture/Cargo.toml "$destination/customized"
+# Comments and formatting inside an equivalent hook are kept too.
+perl -pe 's/\["cargo", "xtask", "release"/[\n  # Project note\n  "cargo", "xtask", "release"/' "$destination/manifest-before.toml" > crates/template-fixture/Cargo.toml
+grep -Fq '# Project note' crates/template-fixture/Cargo.toml
+cargo xtask release init
+grep -Fq '# Project note' crates/template-fixture/Cargo.toml
+mv "$destination/manifest-before.toml" crates/template-fixture/Cargo.toml
+
+# CRLF checkouts of untouched files and bundled assets are not customizations.
+perl -pi -e 's/\r?\n/\r\n/' CLAUDE.md tools/xtask/assets/scaffold/ci/dependabot.yml
+cargo xtask scaffold agents --claude
+cargo xtask scaffold ci --preset full
+cargo xtask scaffold ci --preset full
+perl -pi -e 's/\r\n/\n/' tools/xtask/assets/scaffold/ci/dependabot.yml
+cp crates/README.md "$destination/index-before.md"
+cargo xtask scaffold crate indexed
+cargo xtask scaffold docs
+grep -Fq 'template-fixture-indexed' crates/README.md
+if cmp -s crates/README.md "$destination/index-before.md"; then
+  echo "untouched crate index was not updated" >&2
+  exit 1
+fi
+
 # Dry runs report changes without writing them.
 cargo xtask scaffold crate dry-run-only --dry-run
 test ! -e crates/template-fixture-dry-run-only

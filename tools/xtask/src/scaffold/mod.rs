@@ -43,7 +43,23 @@ pub(crate) fn release_files(workspace: &Workspace) -> Result {
     ] {
         hook.push(argument);
     }
-    primary_manifest["package"]["metadata"]["release"]["pre-release-hook"] = value(hook);
+    let existing = &mut primary_manifest["package"]["metadata"]["release"]["pre-release-hook"];
+    if existing.is_none() {
+        *existing = value(hook);
+    } else {
+        let arguments = |array: &Array| {
+            array
+                .iter()
+                .map(|argument| argument.as_str().map(str::to_owned))
+                .collect::<Vec<_>>()
+        };
+        if existing.as_array().map(arguments) != Some(arguments(&hook)) {
+            return Err(format!(
+                "{} has a customized pre-release-hook; refusing to overwrite it",
+                primary_manifest_path.display()
+            ));
+        }
+    }
     plan.replace(primary_manifest_path, primary_manifest.to_string());
     plan.managed(
         "release.toml",
