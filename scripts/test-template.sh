@@ -213,6 +213,7 @@ if cargo xtask init agents; then
   exit 1
 fi
 cmp AGENTS.md "$destination/agents-before.md"
+cp "$template_root/AGENTS.md" AGENTS.md
 
 # Reruns update untouched generated files but never overwrite customized ones.
 assert_preserves_customization() {
@@ -229,13 +230,13 @@ assert_preserves_customization() {
   mv "$destination/generated" "$file"
 }
 for file in .github/workflows/ci.yml .github/workflows/audit.yml .github/dependabot.yml deny.toml typos.toml; do
-  assert_preserves_customization "$file" scaffold ci --preset full
+  assert_preserves_customization "$file" init ci --preset full
 done
 for file in CONTRIBUTING.md crates/README.md; do
-  assert_preserves_customization "$file" scaffold docs
+  assert_preserves_customization "$file" init docs
 done
 for file in AGENTS.md CLAUDE.md; do
-  assert_preserves_customization "$file" scaffold agents --claude
+  assert_preserves_customization "$file" init agents --claude
 done
 assert_preserves_customization release.toml release init
 cp crates/template-fixture/Cargo.toml "$destination/manifest-before.toml"
@@ -257,13 +258,13 @@ mv "$destination/manifest-before.toml" crates/template-fixture/Cargo.toml
 
 # CRLF checkouts of untouched files and bundled assets are not customizations.
 perl -pi -e 's/\r?\n/\r\n/' CLAUDE.md tools/xtask/assets/scaffold/ci/dependabot.yml
-cargo xtask scaffold agents --claude
-cargo xtask scaffold ci --preset full
-cargo xtask scaffold ci --preset full
+cargo xtask init agents --claude
+cargo xtask init ci --preset full
+cargo xtask init ci --preset full
 perl -pi -e 's/\r\n/\n/' tools/xtask/assets/scaffold/ci/dependabot.yml
 cp crates/README.md "$destination/index-before.md"
-cargo xtask scaffold crate indexed
-cargo xtask scaffold docs
+cargo xtask add indexed
+cargo xtask init docs
 grep -Fq 'template-fixture-indexed' crates/README.md
 if cmp -s crates/README.md "$destination/index-before.md"; then
   echo "untouched crate index was not updated" >&2
