@@ -40,6 +40,8 @@ test ! -e crates/README.md
 test ! -e deny.toml
 test ! -e typos.toml
 test -f .cargo/config.toml
+test -f AGENTS.md
+cmp AGENTS.md "$template_root/AGENTS.md"
 test -f LICENSE
 grep -Eq '^Copyright \(c\) [0-9]{4} Smoke Test$' LICENSE
 test ! -e hooks/licenses
@@ -63,6 +65,7 @@ cargo xtask --help
   cd crates/template-fixture
   cargo xtask --help
 )
+python3 "$template_root/scripts/test-obligations.py" template-fixture library
 cargo xtask check
 cargo xtask test
 cargo xtask build
@@ -88,12 +91,25 @@ fi
 
 # Semantic library crates inherit the workspace version through one root entry.
 perl -pi -e 's/version      = "0\.0\.0"/version      = "1.2.3"/' Cargo.toml
-cargo xtask scaffold crate resolver
+cargo xtask add resolver
+cargo xtask add resolver
+python3 "$template_root/scripts/test-obligations.py" template-fixture-resolver library
+cp crates/template-fixture-resolver/src/lib.rs "$destination/resolver-before.rs"
+cp Cargo.toml "$destination/manifest-before.toml"
+if cargo xtask add resolver; then
+  echo "completed tests unexpectedly overwritten" >&2
+  exit 1
+fi
+cmp crates/template-fixture-resolver/src/lib.rs "$destination/resolver-before.rs"
+cmp Cargo.toml "$destination/manifest-before.toml"
+cargo xtask add client --private
+python3 "$template_root/scripts/test-obligations.py" template-fixture-client library
 grep -Fq 'template-fixture-resolver = { path = "crates/template-fixture-resolver", version = "1.2.3" }' Cargo.toml
 cargo xtask check
 
 # Standalone private binaries are not workspace dependencies until another crate uses them.
-cargo xtask scaffold crate worker --bin --private
+cargo xtask add worker --bin --private
+python3 "$template_root/scripts/test-obligations.py" template-fixture-worker binary
 if grep -Fq 'template-fixture-worker =' Cargo.toml; then
   echo "private standalone binary unexpectedly registered as a workspace dependency" >&2
   exit 1
@@ -102,7 +118,7 @@ fi
 # The default companion CLI keeps the primary public library dependency-free.
 cp crates/template-fixture/Cargo.toml "$destination/public-manifest-before.toml"
 cp crates/template-fixture/src/lib.rs "$destination/public-lib-before.rs"
-cargo xtask scaffold cli
+cargo xtask init cli
 cmp crates/template-fixture/Cargo.toml "$destination/public-manifest-before.toml"
 cmp crates/template-fixture/src/lib.rs "$destination/public-lib-before.rs"
 test -f crates/template-fixture-cli/src/main.rs
@@ -116,9 +132,15 @@ cargo run --package template-fixture-cli -- hello smoke
 
 # Scaffolds are idempotent.
 before=$(git status --porcelain=v1)
-cargo xtask scaffold cli
+cargo xtask init cli
 after=$(git status --porcelain=v1)
 test "$before" = "$after"
+
+python3 "$template_root/scripts/test-obligations.py" template-fixture-cli library
+cargo test --workspace
+if command -v cargo-nextest >/dev/null 2>&1; then
+  cargo xtask test --nextest
+fi
 
 # Optional repository capabilities appear only when requested.
 # Every destination is checked before any files are written, even for dry runs.
@@ -126,7 +148,7 @@ mkdir typos.toml
 for mode in --dry-run execute; do
   flag=""
   if [ "$mode" = --dry-run ]; then flag=--dry-run; fi
-  if cargo xtask scaffold ci --preset full ${flag:+"$flag"}; then
+  if cargo xtask init ci --preset full ${flag:+"$flag"}; then
     echo "directory at managed file destination unexpectedly accepted" >&2
     exit 1
   fi
@@ -138,7 +160,7 @@ printf 'user-owned parent path\n' > .github
 for mode in --dry-run execute; do
   flag=""
   if [ "$mode" = --dry-run ]; then flag=--dry-run; fi
-  if cargo xtask scaffold ci --preset full ${flag:+"$flag"}; then
+  if cargo xtask init ci --preset full ${flag:+"$flag"}; then
     echo "file at managed parent destination unexpectedly accepted" >&2
     exit 1
   fi
@@ -146,9 +168,9 @@ for mode in --dry-run execute; do
   grep -Fq 'user-owned parent path' .github
 done
 rm .github
-cargo xtask scaffold ci
+cargo xtask init ci
 test -f .github/workflows/ci.yml
-cargo xtask scaffold ci --preset full
+cargo xtask init ci --preset full
 test -f .github/workflows/ci.yml
 test -f deny.toml
 test -f typos.toml
@@ -167,13 +189,31 @@ assert registry['actions']['audit'] in audit
 assert 'tool: cargo-deny,typos-cli' in ci
 PY
 python3 "$template_root/scripts/test-tools.py" "$project"
-cargo xtask scaffold docs
+cargo xtask init docs
 test -f CONTRIBUTING.md
 test -f crates/README.md
 grep -Fq 'Targets:' crates/README.md
-cargo xtask scaffold agents --claude
+cargo xtask init agents --claude
 test -f AGENTS.md
 test -f CLAUDE.md
+cmp AGENTS.md "$template_root/AGENTS.md"
+before=$(git status --porcelain=v1)
+cargo xtask init agents --claude
+after=$(git status --porcelain=v1)
+test "$before" = "$after"
+
+# Agent scaffolding must preserve customized project instructions.
+rm AGENTS.md
+cargo xtask init agents
+cmp AGENTS.md "$template_root/AGENTS.md"
+printf '\nProject-specific instructions.\n' >> AGENTS.md
+cp AGENTS.md "$destination/agents-before.md"
+if cargo xtask init agents; then
+  echo "customized agent instructions unexpectedly accepted for replacement" >&2
+  exit 1
+fi
+cmp AGENTS.md "$destination/agents-before.md"
+cp "$template_root/AGENTS.md" AGENTS.md
 
 # Reruns update untouched generated files but never overwrite customized ones.
 assert_preserves_customization() {
@@ -190,13 +230,13 @@ assert_preserves_customization() {
   mv "$destination/generated" "$file"
 }
 for file in .github/workflows/ci.yml .github/workflows/audit.yml .github/dependabot.yml deny.toml typos.toml; do
-  assert_preserves_customization "$file" scaffold ci --preset full
+  assert_preserves_customization "$file" init ci --preset full
 done
 for file in CONTRIBUTING.md crates/README.md; do
-  assert_preserves_customization "$file" scaffold docs
+  assert_preserves_customization "$file" init docs
 done
 for file in AGENTS.md CLAUDE.md; do
-  assert_preserves_customization "$file" scaffold agents --claude
+  assert_preserves_customization "$file" init agents --claude
 done
 assert_preserves_customization release.toml release init
 cp crates/template-fixture/Cargo.toml "$destination/manifest-before.toml"
@@ -218,13 +258,13 @@ mv "$destination/manifest-before.toml" crates/template-fixture/Cargo.toml
 
 # CRLF checkouts of untouched files and bundled assets are not customizations.
 perl -pi -e 's/\r?\n/\r\n/' CLAUDE.md tools/xtask/assets/scaffold/ci/dependabot.yml
-cargo xtask scaffold agents --claude
-cargo xtask scaffold ci --preset full
-cargo xtask scaffold ci --preset full
+cargo xtask init agents --claude
+cargo xtask init ci --preset full
+cargo xtask init ci --preset full
 perl -pi -e 's/\r\n/\n/' tools/xtask/assets/scaffold/ci/dependabot.yml
 cp crates/README.md "$destination/index-before.md"
-cargo xtask scaffold crate indexed
-cargo xtask scaffold docs
+cargo xtask add indexed
+cargo xtask init docs
 grep -Fq 'template-fixture-indexed' crates/README.md
 if cmp -s crates/README.md "$destination/index-before.md"; then
   echo "untouched crate index was not updated" >&2
@@ -232,11 +272,11 @@ if cmp -s crates/README.md "$destination/index-before.md"; then
 fi
 
 # Dry runs report changes without writing them.
-cargo xtask scaffold crate dry-run-only --dry-run
+cargo xtask add dry-run-only --dry-run
 test ! -e crates/template-fixture-dry-run-only
 
 before=$(git status --porcelain=v1)
-if cargo xtask scaffold crate Invalid_Name; then
+if cargo xtask add Invalid_Name; then
   echo "invalid semantic name unexpectedly succeeded" >&2
   exit 1
 fi
@@ -250,7 +290,9 @@ cargo xtask check
 generate_project primary
 primary_project="$destination/primary"
 cd "$primary_project"
-cargo xtask scaffold cli --entrypoint primary
+cargo xtask init cli --entrypoint primary
+python3 "$template_root/scripts/test-obligations.py" primary library
+python3 "$template_root/scripts/test-obligations.py" primary-cli library
 test -f crates/primary/src/bin/primary.rs
 grep -Fq 'primary-cli = { path = "crates/primary-cli", version = "0.0.0" }' Cargo.toml
 grep -Fq 'primary-cli = { workspace = true }' crates/primary/Cargo.toml

@@ -6,6 +6,9 @@ This is a minimal Cargo workspace. It starts with one dependency-free primary
 crate and private repository automation; it does not assume a domain structure
 for you.
 
+`AGENTS.md` guides coding agents through the workspace CLI, scaffolding, and
+verification commands. It is included in every generated project.
+
 ## Develop
 
 ```sh
@@ -20,9 +23,9 @@ cargo xtask --help
 Use project-prefixed semantic crate names, inspired by uv's ownership model:
 
 ```sh
-cargo xtask scaffold crate workspace
-cargo xtask scaffold crate resolver
-cargo xtask scaffold crate client --private
+cargo xtask add workspace
+cargo xtask add resolver
+cargo xtask add client --private
 ```
 
 Those examples are illustrative. Choose a noun from your own domain; do not
@@ -60,10 +63,10 @@ them. The primary library remains independent of Clap.
 
 ```sh
 # Keep a public library independent of Clap. This is the default.
-cargo xtask scaffold cli --entrypoint companion
+cargo xtask init cli --entrypoint companion
 
 # Use the primary crate as an uv-like application composition package.
-cargo xtask scaffold cli --entrypoint primary
+cargo xtask init cli --entrypoint primary
 ```
 
 Both modes create `{{project-name}}-cli` for the command model. The companion
@@ -74,10 +77,10 @@ Publish the CLI crate before the primary package when releasing to crates.io.
 ## More capabilities
 
 ```sh
-cargo xtask scaffold ci
-cargo xtask scaffold docs
-cargo xtask scaffold agents --claude
-cargo xtask scaffold crate <semantic-name> --dry-run
+cargo xtask init ci
+cargo xtask init docs
+cargo xtask init agents --claude
+cargo xtask add <semantic-name> --dry-run
 ```
 
 ## Update development tools
@@ -85,11 +88,11 @@ cargo xtask scaffold crate <semantic-name> --dry-run
 This project was generated with current stable dependency releases and GitHub
 action tags. Its `Cargo.toml`, `Cargo.lock`, and bundled action registry record
 that generation's choices. Adding CI later uses those recorded action tags.
-`cargo xtask scaffold ci --preset full` adds weekly Dependabot checks for Cargo
+`cargo xtask init ci --preset full` adds weekly Dependabot checks for Cargo
 dependencies and GitHub Actions. Major dependency upgrades can require code changes.
 
 ```sh
-cargo xtask tools sync all
+cargo xtask tools all
 ```
 
 Sync updates Rust's `stable` toolchain, Clippy, and rustfmt, then installs the
@@ -102,3 +105,21 @@ change tool behavior as new releases become available.
 Scaffolds are explicit, idempotent, and refuse to overwrite files
 you own or have customized. Generated projects are snapshots: template updates are not
 applied automatically.
+
+## Test examples
+
+Every library starts with three intentionally failing examples: an inline unit
+test, a public API integration test in `tests/integration.rs`, and a documentation
+test in the crate docs. Replace each `TEST_OBLIGATION` line with meaningful domain
+assertions; the surrounding code demonstrates the relevant API and test scope.
+Binary-only crates get unit and end-to-end integration examples in `tests/e2e.rs`;
+Cargo does not run documentation tests for binary-only targets. CLI scaffolding
+adds all three library examples plus an end-to-end test in the executable's package.
+
+Run `cargo test --no-fail-fast` to see every outstanding example. Plain `cargo test`
+discovers all workspace crates but may stop after the first failing test target.
+`cargo xtask test`, `build`, and `ci` also fail until the obligations are completed.
+
+Use `cargo xtask add <name>` for crates, `cargo xtask init` for optional capabilities,
+and `cargo xtask tools [group]` to sync tools. The previous `scaffold` and
+`tools sync` commands remain accepted as hidden compatibility forms.

@@ -50,9 +50,9 @@ if program == "cargo":
         wrapper.chmod(0o755)
 
     # A second sync must contact the installer again and replace an older release.
-    for release in ["98.0.0", "99.0.0"]:
+    for release, command in [("98.0.0", ["tools", "all"]), ("99.0.0", ["tools", "sync", "all"])]:
         env["TOOL_TEST_RELEASE"] = release
-        subprocess.run([xtask, "tools", "sync", "all"], cwd=project, env=env, check=True)
+        subprocess.run([xtask, *command], cwd=project, env=env, check=True)
         for package in packages:
             binary = project / ".xtask/tools/bin" / executables.get(package, package)
             assert release in subprocess.check_output([binary, "--version"], text=True)

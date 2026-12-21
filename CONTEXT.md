@@ -13,11 +13,11 @@ minimal-first growth model.
 - **Semantic crate:** a product crate named for one stable domain or operational
   responsibility, such as `workspace`, `resolver`, or `client`.
 - **Scaffold:** an explicit, idempotent repository mutation performed by
-  `cargo xtask scaffold`.
+  `cargo xtask add` or `cargo xtask init`.
 - **Capability:** optional project surface such as a CLI, CI, documentation, or
   release automation.
 - **Tool group:** latest stable external binaries installed project-locally by
-  `cargo xtask tools sync`.
+  `cargo xtask tools`.
 - **Operational command:** a repeatable command such as `check`, `test`, `ci`,
   or `release plan`; it never installs tools implicitly.
 - **Development command:** repository automation reached through `cargo xtask`;
