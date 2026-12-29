@@ -17,7 +17,8 @@ CLEAN = {name: value for name, value in os.environ.items() if not name.startswit
 # This script's own fixtures must not run the user's hooks or signing programs either.
 ISOLATED = CLEAN | {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_ATTR_NOSYSTEM": "1"}
 
-# Paths in the scripts written below must be quoted: a failed `cd` would act on the caller's repository.
+# The scripts written below read their paths from the environment, so no path is parsed as shell code.
+# A failed `cd` must stop them, or they would act on the caller's repository.
 PREFIX = "template's isolation-"
 
 
@@ -39,7 +40,7 @@ def user_setup(directory):
     hooks.mkdir(parents=True)
     for name in ["pre-commit", "commit-msg", "post-commit", "post-index-change", "reference-transaction",
                  "fsmonitor", "sign", "credential"]:
-        (hooks / name).write_text(f"#!/bin/sh\necho {name} >> {quote(str(ran))}\n")
+        (hooks / name).write_text(f'#!/bin/sh\necho {name} >> "$ISOLATION_TEST_RAN"\n')
         (hooks / name).chmod(0o755)
     # Git runs the file system monitor and credential helper through a shell, the others directly.
     for name, value in [("core.hooksPath", str(hooks)), ("core.fsmonitor", quote(str(hooks / "fsmonitor"))),
@@ -49,7 +50,7 @@ def user_setup(directory):
     # Git reads this file by default, even without any configuration.
     (home / ".config/git").mkdir(parents=True)
     (home / ".config/git/ignore").write_text("unexpected.txt\n")
-    return {"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config")}, ran
+    return {"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config"), "ISOLATION_TEST_RAN": str(ran)}, ran
 
 
 def programs(ran):
@@ -73,16 +74,18 @@ def main():
         # Stand in for the suite's first command, report what Git sees there, and stop the suite.
         seen = directory / "seen"
         cargo = binaries / "cargo"
-        cargo.write_text(f"""#!/bin/sh
-cd {quote(str(project))} || exit 1
-git status --porcelain=v1 > {quote(str(seen))}
+        cargo.write_text(r"""#!/bin/sh
+cd "$ISOLATION_TEST_PROJECT" || exit 1
+git status --porcelain=v1 > "$ISOLATION_TEST_SEEN"
 git -c user.name=Test -c user.email=test@example.com commit --quiet --allow-empty --message probe
-printf 'protocol=https\\nhost=example.invalid\\n\\n' | GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git credential fill
+printf 'protocol=https\nhost=example.invalid\n\n' | GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git credential fill
 exit 1
 """)
         cargo.chmod(0o755)
         result = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True,
                                 env=CLEAN | user | {"PATH": f"{binaries}{os.pathsep}{os.environ['PATH']}",
+                                             "ISOLATION_TEST_PROJECT": str(project),
+                                             "ISOLATION_TEST_SEEN": str(seen),
                                              "GIT_DIR": str(other / ".git"), "GIT_WORK_TREE": str(other),
                                              "GIT_INDEX_FILE": str(other / ".git/index")})
         assert seen.exists(), result.stdout + result.stderr
