@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup self update
-      - uses: moonrepo/setup-rust@v1
+      - uses: titon/setup-rust@v1
         with:
           inherit-toolchain: true
       - uses: taiki-e/install-action@v2

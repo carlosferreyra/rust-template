@@ -52,7 +52,7 @@ file::delete("hooks/dependency-resolver");
 // GitHub's latest-release redirect supplies a stable tag without API credentials.
 let actions = [
     ["checkout", "actions/checkout"],
-    ["setup_rust", "moonrepo/setup-rust"],
+    ["setup_rust", "titon/setup-rust"],
     ["install", "taiki-e/install-action"],
     ["audit", "rustsec/audit-check"]
 ];
