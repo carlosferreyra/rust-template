@@ -1,6 +1,6 @@
 # Filled with current stable release tags by the generation hook.
 [actions]
 checkout = "actions/checkout@v{{checkout_version}}"
-setup-rust = "moonrepo/setup-rust@v{{setup_rust_version}}"
+setup-rust = "titon/setup-rust@v{{setup_rust_version}}"
 install = "taiki-e/install-action@v{{install_version}}"
 audit = "rustsec/audit-check@v{{audit_version}}"
