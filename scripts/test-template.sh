@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Git hooks and aliases set variables that would point the checks below at another repository.
+unset $(git rev-parse --local-env-vars)
+# The user's configuration could run hooks, signing programs, or credential helpers.
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1
+# Git reads the user's ignore file even so, which could hide unexpected files from `git status`.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.excludesFile GIT_CONFIG_VALUE_0=/dev/null
+
 template_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 destination=$(mktemp -d)
 trap 'rm -rf "$destination"' EXIT
@@ -304,3 +311,4 @@ cargo package --workspace --allow-dirty --no-verify
 
 # Exercise upgrades, failure paths, and bundled licenses with mocked upstreams.
 python3 "$template_root/scripts/test-generation.py"
+python3 "$template_root/scripts/test-git-isolation.py"
